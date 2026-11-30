@@ -1,0 +1,39 @@
+package build.project
+
+import org.eclipse.jgit.api.Git
+import scala.util.{Failure, Success, Try}
+import mill.*, api.*
+
+/** Derives the version from git, similar to sbt-dynver:
+  *
+  *   - exactly on tag `v1.2.3`, clean worktree: `1.2.3`
+  *   - otherwise: `1.2.3-<distance>-<hash>-SNAPSHOT`
+  *   - no tag at all: `<hash>-SNAPSHOT`
+  */
+object Version:
+  private val hashLength = 8
+  private val snapshotSuffix = "-SNAPSHOT"
+
+  def get: Result[String] =
+    val git = Git.open(BuildCtx.workspaceRoot.toIO)
+    val isDirty = git.status().call().hasUncommittedChanges
+    val headHash = Option(git.getRepository.resolve("HEAD")).map(_.name.take(hashLength))
+    Try(
+      git.describe().setTags(true).setMatch("v[0-9]*").setAlways(true).setLong(true).call()
+    ) match
+      case Failure(ex) => Result.Failure(s"git describe failed: ${ex.getMessage}")
+      case Success(description) =>
+        val taggedRegex = """v(\d.*?)-(\d+)-g([\da-f]+)""".r
+        val untaggedRegex = """([\da-f]+)""".r
+        description match
+          case taggedRegex(tag, "0", _) if !isDirty =>
+            Result.Success(tag)
+          case taggedRegex(tag, distance, hash) =>
+            val dist = if (isDirty) distance.toInt + 1 else distance.toInt
+            Result.Success(s"$tag-$dist-${hash.take(hashLength)}$snapshotSuffix")
+          case untaggedRegex(hash) =>
+            Result.Success(s"${hash.take(hashLength)}$snapshotSuffix")
+          case _ =>
+            headHash match
+              case Some(h) => Result.Success(s"$h$snapshotSuffix")
+              case None => Result.Failure(s"Unexpected git describe output: $description")
