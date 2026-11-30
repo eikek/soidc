@@ -109,7 +109,7 @@ object ExampleServer extends IOApp:
         val mountUri =
           uri"http://localhost:8888/login/keycloak" // where login route is mounted
         codeFlow.run(req, mountUri) {
-          case Left(err) => UnprocessableEntity(err.toString())
+          case Left(err) => UnprocessableContent(err.toString())
           case Right(AuthCodeFlow.Result.Success(at, tokenResp)) =>
             for
               resp <- Ok(at.toString)
@@ -129,7 +129,7 @@ object ExampleServer extends IOApp:
             val mountUri =
               uri"http://localhost:8888/login/github" // where login route is mounted
             flow.run(req, mountUri) {
-              case Left(err) => UnprocessableEntity(err.toString())
+              case Left(err) => UnprocessableContent(err.toString())
               case Right(GitHubFlow.Result.Success(user, tokenResp)) =>
                 for
                   resp <- Ok(user.toString)

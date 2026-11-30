@@ -6,16 +6,16 @@ object Deps {
   val scalaVersion = "3.3.5"
 
   object V {
-    val borer = "1.16.1"
+    val borer = "1.19.0"
     val catsCore = "2.13.0"
-    val catsEffect = "3.6.3"
-    val http4s = "0.23.30"
-    val munit = "1.2.0"
-    val munitCatsEffect = "2.1.0"
-    val munitScalaCheck = "1.2.0"
+    val catsEffect = "3.7.1"
+    val http4s = "0.23.39"
+    val munit = "1.3.6"
+    val munitCatsEffect = "2.2.1"
+    val munitScalaCheck = "1.3.1"
     val scribe = "3.15.0"
-    val scodecBits = "1.2.4"
-    val jwtScala = "11.0.3"
+    val scodecBits = "1.2.5"
+    val jwtScala = "12.0.0"
     val mdoc = "2.7.2"
   }
 
@@ -32,12 +32,6 @@ object Deps {
 
   val jwtScala = Seq(
     mvn"com.github.jwt-scala::jwt-core:${V.jwtScala}"
-  )
-
-  val scribe = Seq(
-    mvn"com.outr::scribe:${V.scribe}",
-    mvn"com.outr::scribe-slf4j2:${V.scribe}",
-    mvn"com.outr::scribe-cats:${V.scribe}"
   )
 
   val http4sCore = Seq(
