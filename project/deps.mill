@@ -1,0 +1,72 @@
+package build.project
+
+import mill._, scalalib._
+
+object Deps {
+  val scalaVersion = "3.3.5"
+
+  object V {
+    val borer = "1.16.1"
+    val catsCore = "2.13.0"
+    val catsEffect = "3.6.3"
+    val http4s = "0.23.30"
+    val munit = "1.2.0"
+    val munitCatsEffect = "2.1.0"
+    val munitScalaCheck = "1.2.0"
+    val scribe = "3.15.0"
+    val scodecBits = "1.2.4"
+    val jwtScala = "11.0.3"
+    val mdoc = "2.7.2"
+  }
+
+  val scodecBits = Seq(
+    mvn"org.scodec::scodec-bits:${V.scodecBits}"
+  )
+
+  val borer = Seq(
+    mvn"io.bullet::borer-core:${V.borer}",
+    mvn"io.bullet::borer-derivation:${V.borer}",
+    mvn"io.bullet::borer-compat-cats:${V.borer}",
+    mvn"io.bullet::borer-compat-scodec:${V.borer}"
+  )
+
+  val jwtScala = Seq(
+    mvn"com.github.jwt-scala::jwt-core:${V.jwtScala}"
+  )
+
+  val scribe = Seq(
+    mvn"com.outr::scribe:${V.scribe}",
+    mvn"com.outr::scribe-slf4j2:${V.scribe}",
+    mvn"com.outr::scribe-cats:${V.scribe}"
+  )
+
+  val http4sCore = Seq(
+    mvn"org.http4s::http4s-core:${V.http4s}"
+  )
+  val http4sServer = Seq(
+    mvn"org.http4s::http4s-server:${V.http4s}"
+  )
+  val http4sDsl = Seq(
+    mvn"org.http4s::http4s-dsl:${V.http4s}"
+  )
+  val http4sEmberServer = Seq(
+    mvn"org.http4s::http4s-ember-server:${V.http4s}"
+  )
+  val http4sClient = Seq(
+    mvn"org.http4s::http4s-ember-client:${V.http4s}"
+  )
+
+  val catsCore = Seq(
+    mvn"org.typelevel::cats-core:${V.catsCore}"
+  )
+
+  val catsEffect = Seq(
+    mvn"org.typelevel::cats-effect:${V.catsEffect}"
+  )
+
+  val munit = Seq(
+    mvn"org.scalameta::munit:${V.munit}",
+    mvn"org.scalameta::munit-scalacheck:${V.munitScalaCheck}",
+    mvn"org.typelevel::munit-cats-effect:${V.munitCatsEffect}"
+  )
+}

@@ -1,0 +1,86 @@
+//| mill-version: 1.3.1
+//| mill-jvm-version: system
+//| mvnDeps:
+//| - com.goyeau::mill-scalafix::0.6.0
+//| - org.eclipse.jgit:org.eclipse.jgit:7.1.0.202411261347-r
+package build
+
+import build.project.{CiModule, Deps, MdocModule, SoidcModule, SoidcPublishModule, Version}
+import mill.*, scalalib.*
+
+object `package` extends Module with CiModule { outer =>
+  def appVersion = Task.Input(Version.get)
+
+  def writeVersion() = Task.Command {
+    val file = Task.dest / "version.txt"
+    os.write(file, appVersion())
+    Task.log.info(s"Version written to: $file")
+  }
+
+  def showDepUpdates(ev: api.Evaluator) = Task.Command(exclusive=true) {
+    ev.evaluate(Seq("mill.scalalib.Dependency/showUpdates"))
+    ()
+  }
+
+  /** Runs mdoc on docs/readme.md and copies the result to README.md */
+  def updateReadme() = Task.Command {
+    val readme = docs.mdoc()()
+    val src = readme.path / "readme.md"
+    val trg = moduleDir / "README.md"
+    Task.log.info(s"Copy $src -> $trg")
+    os.copy(src, trg, replaceExisting = true)
+  }
+
+  object jwt extends SoidcModule with SoidcPublishModule {
+    def publishVersion = outer.appVersion
+    def moduleDescription = "JWT/JWS"
+
+    def mvnDeps = super.mvnDeps() ++ Deps.scodecBits
+    def extraTestMvnDeps = Deps.jwtScala
+  }
+
+  object borer extends SoidcModule with SoidcPublishModule {
+    def publishVersion = outer.appVersion
+    def moduleDescription = "Provides borer json codec"
+
+    def mvnDeps = super.mvnDeps() ++ Deps.borer
+    def moduleDeps = Seq(jwt)
+    def extraTestModuleDeps = Seq(jwt.test)
+  }
+
+  object core extends SoidcModule with SoidcPublishModule {
+    def publishVersion = outer.appVersion
+    def moduleDescription = "Core module"
+
+    def mvnDeps = super.mvnDeps() ++ Deps.catsCore ++ Deps.catsEffect
+    def moduleDeps = Seq(jwt)
+    def extraTestModuleDeps = Seq(jwt.test, borer.test)
+  }
+
+  object `http4s-client` extends SoidcModule with SoidcPublishModule {
+    def publishVersion = outer.appVersion
+    def moduleDescription = "http client based on http4s"
+
+    def mvnDeps = super.mvnDeps() ++ Deps.http4sCore ++ Deps.http4sClient
+    def moduleDeps = Seq(core)
+    def extraTestModuleDeps = Seq(core.test)
+  }
+
+  object `http4s-routes` extends SoidcModule with SoidcPublishModule {
+    def publishVersion = outer.appVersion
+    def moduleDescription = "Http4s routes for code flow"
+
+    def mvnDeps = super.mvnDeps() ++
+      Deps.http4sCore ++ Deps.http4sServer ++ Deps.http4sDsl
+    def moduleDeps = Seq(core, `http4s-client`)
+    def extraTestModuleDeps = Seq(core.test, borer.test)
+    def extraTestMvnDeps = Deps.http4sEmberServer
+  }
+
+  object docs extends MdocModule {
+    def mdocSources = Task.Sources(moduleDir / "readme.md")
+    def mvnDeps = super.mvnDeps() ++ Deps.http4sDsl
+    // the readme uses test utilities from core (e.g. TestHttpClient)
+    def moduleDeps = Seq(core, core.test, borer, `http4s-client`, `http4s-routes`)
+  }
+}

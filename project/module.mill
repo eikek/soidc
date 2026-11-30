@@ -1,0 +1,126 @@
+package build.project
+
+import com.goyeau.mill.scalafix.StyleModule
+import mill.*, api.*, scalalib.*, publish.*
+import mill.util.Jvm
+
+trait SoidcModule extends ScalaModule with StyleModule { outer =>
+  def scalaVersion = Deps.scalaVersion
+  def scalacOptions = super.scalacOptions() ++ Seq(
+    "-feature",
+    "-deprecation",
+    "-unchecked",
+    "-encoding",
+    "UTF-8",
+    "-language:higherKinds",
+    "-Ykind-projector:underscores",
+    "-source:future",
+    "-release",
+    "17",
+    "-Werror",
+    "-indent",
+    "-print-lines",
+    "-Wunused:all"
+  )
+  def consoleScalacOptions = Seq.empty[String]
+
+  // modules live in `modules/<name>`
+  def moduleDir = {
+    val pre = super.moduleDir
+    pre / os.up / "modules" / pre.last
+  }
+
+  def artifactName: T[String] = Task {
+    s"soidc-${super.artifactName()}"
+  }
+
+  /** Test modules of dependencies (sbt: `dependsOn(x % "test->test")`) */
+  def extraTestModuleDeps: Seq[JavaModule] = Seq.empty
+
+  /** Additional test-only dependencies */
+  def extraTestMvnDeps: Seq[Dep] = Seq.empty
+
+  object test extends ScalaTests with TestModule.Munit with StyleModule {
+    override def moduleDeps: Seq[JavaModule] =
+      super.moduleDeps ++ outer.extraTestModuleDeps
+    def mvnDeps = super.mvnDeps() ++ Deps.munit ++ outer.extraTestMvnDeps
+  }
+}
+
+trait SoidcPublishModule extends SonatypeCentralPublishModule {
+  def moduleDescription: String
+
+  def pomSettings = PomSettings(
+    description = moduleDescription,
+    organization = "com.github.eikek",
+    url = "https://github.com/eikek/soidc",
+    licenses = Seq(License.`Apache-2.0`),
+    versionControl = VersionControl.github("eikek", "soidc"),
+    developers = Seq(Developer("eikek", "Eike Kettner", "https://github.com/eikek"))
+  )
+}
+
+object Tasks {
+  def find(ev: Evaluator, cmd: String, args: String*) =
+    ev.resolveTasks(s"__.$cmd" +: args, SelectMode.Separated, true, true).get
+
+  def asUnit(task: Task[?]): Task[Unit] = task.map(_ => ())
+}
+
+trait CiModule extends Module {
+
+  /** Same as the former sbt `ci` alias: lint, test, readme, publishLocal */
+  def ci(ev: Evaluator) = {
+    val checkStyles = Tasks.find(ev, "checkStyle").map(Tasks.asUnit)
+    val tests = Tasks.find(ev, "test").map(Tasks.asUnit)
+    val readme = Tasks.find(ev, "mdoc").map(Tasks.asUnit)
+    val publish = Tasks.find(ev, "publishLocal").map(Tasks.asUnit)
+    val all = (checkStyles ++ tests ++ readme ++ publish)
+    Task.Command(exclusive = true) {
+      Task.sequence(all)()
+      ()
+    }
+  }
+}
+
+// https://github.com/hmf/mdocMill/blob/main/build.sc
+trait MdocModule extends ScalaModule {
+  def scalaVersion = Deps.scalaVersion
+  def scalaMdocVersion: T[String] = Task(Deps.V.mdoc)
+
+  def mdocSources: T[Seq[PathRef]]
+
+  // https://github.com/scalameta/mdoc/issues/702
+  // MDoc has its own dependencies on the Scala compiler and uses those
+  // To use a later version of Scala 3, we need to download that version of the compiler
+  def mdocDep = Task {
+    Seq(
+      mvn"org.scalameta::mdoc:${scalaMdocVersion()}"
+        .exclude("org.scala-lang" -> "scala3-compiler_3")
+        .exclude("org.scala-lang" -> "scala3-library_3"),
+      mvn"org.scala-lang::scala3-compiler:${scalaVersion()}"
+    ).map(Lib.depToBoundDep(_, scalaVersion()))
+  }
+
+  def mdocLibs = Task(defaultResolver().classpath(mdocDep()))
+
+  def mdoc(): Command[PathRef] = Task.Command {
+    val sep = java.io.File.pathSeparator
+    val cp = runClasspath().map(_.path)
+    val rp = mdocLibs().map(_.path)
+    val dir = Task.dest.toIO.getAbsolutePath
+    val dirParams = mdocSources()
+      .flatMap(pr => Seq("--in", pr.path.toIO.getAbsolutePath, "--out", dir))
+    val params = Seq("--classpath", cp.mkString(sep)) ++ dirParams
+
+    Jvm.callProcess(
+      mainClass = "mdoc.Main",
+      classPath = rp.toSeq,
+      jvmArgs = forkArgs(),
+      env = forkEnv(),
+      mainArgs = params,
+      cwd = forkWorkingDir()
+    )
+    PathRef(Task.dest)
+  }
+}
